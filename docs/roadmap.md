@@ -18,8 +18,8 @@ This roadmap treats the brief’s 24–28 weeks as a target, not a commitment. W
 
 - **Stage 0:** Engineering scope is established; market validation, target Microsoft license tiers, endpoint shortlist, AI provider and processing region, service coverage, and pilot participants remain open.
 - **Stage 1:** Development tenant tables use forced RLS and a restricted application role. Bearer authentication is deliberately deferred, so the stage is incomplete and tenant routes remain fail-closed.
-- **Stage 2:** A versioned, source-neutral v1 event envelope and an offline replay lab cover synthetic identity, endpoint, email, and cloud events. The lab batches events, tracks source provenance, and simulates deduplication, ordering, schema rejection, lag, delivery loss, and retries. The proposed PostgreSQL-backed persistence, idempotency, backpressure, and replay design is documented in [docs/ingestion-design.md](ingestion-design.md); it remains design-only, with no ingestion endpoint or live integration enabled.
-- **Next:** Resolve the deferred sign-in decision, trusted connector identity, approved retention policy, and load-tested capacity thresholds before creating event tables, workers, or routes.
+- **Stage 2:** A versioned, source-neutral v1 event envelope and an offline replay lab cover synthetic identity, endpoint, email, and cloud events. The lab batches events, tracks source provenance, and simulates deduplication, ordering, schema rejection, lag, delivery loss, and retries. The proposed PostgreSQL-backed persistence, idempotency, backpressure, and replay design is documented in [docs/ingestion-design.md](ingestion-design.md); it remains design-only, with no ingestion endpoint or live integration enabled. A provisional 90-day rolling retention target for normalized events is recorded pending privacy/legal review; audit-log retention is separate.
+- **Next:** Resolve trusted connector identity and load-tested capacity thresholds, and obtain privacy/legal review of the provisional 90-day event-retention target before creating event tables, workers, or routes. Sign-in remains deferred.
 
 ## Outcomes and release boundary
 
@@ -145,7 +145,7 @@ Bring in external specialists early for Australian privacy/employment-law review
 5. What are the exact business-hours monitoring window and critical escalation commitments?
 6. Which pilot customers and MSP partners are available, and what telemetry are they authorising?
 7. What budget and team availability are approved, and which external reviews are funded?
-8. What data retention, deletion, and customer offboarding periods will apply?
+8. Does the provisional 90-day normalized-event retention and deletion policy meet privacy/legal and customer requirements, and what separate audit-log retention applies?
 
 ## Planning assumptions and confidence
 

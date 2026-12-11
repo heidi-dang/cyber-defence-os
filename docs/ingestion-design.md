@@ -108,7 +108,9 @@ Expose aggregate health metrics: accepted and duplicate counts, validation failu
 
 ## Retention and deletion
 
-Normalized event data is sensitive customer security telemetry. The retention period, customer export behavior, deletion schedule, legal holds, and audit-log retention remain product/privacy decisions and must be resolved before a customer pilot. Do not invent a universal retention period in code. Enforce the approved policy with tenant-scoped deletion jobs and test deletion across events, processing state, attempts, and checkpoints. Keep any legally required audit record separate from deleted event content.
+Normalized event data is sensitive customer security telemetry. The provisional target is **90 days of rolling retention** for normalized security events, followed by tenant-scoped deletion. This is not yet approved for a pilot or validated by privacy/legal review. It does not include audit records; audit-log retention must be decided separately.
+
+Before a pilot, confirm the 90-day target, customer export behavior, deletion schedule, legal holds, and audit-log retention through privacy/legal review and customer agreements. Do not hard-code the provisional target until that review is complete. Test deletion across events, processing state, attempts, and checkpoints. Keep any legally required audit record separate from deleted event content.
 
 ## Implementation gates
 
