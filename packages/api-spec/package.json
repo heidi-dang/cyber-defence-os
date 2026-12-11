@@ -1,0 +1,7 @@
+{
+  "name": "@workspace/api-spec",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": { "codegen": "orval --config ./orval.config.ts" },
+  "devDependencies": { "orval": "^8.51.0" }
+}

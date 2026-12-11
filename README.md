@@ -1,42 +1,68 @@
 # Cyber Defence OS
 
-An AI-assisted security operations product in early development for Australian SMBs and managed service providers (MSPs).
+An early-stage security operations product for Australian SMBs and MSPs. The repository contains a demo web console and the first backend tenant foundations.
 
-> **Current status: demo only.** The web console uses fictional, bundled sample records. It has no customer connections, live telemetry, authentication, or response execution. Do not use it to protect real systems or enter credentials.
+> **Demo boundary:** the web console still shows fictional bundled records. There is no configured sign-in provider, no live telemetry, and no response execution. Tenant API routes fail closed until authentication and database row-level security are configured. Do not enter customer data or credentials.
 
-## What's in this starter
+## Repository layout
 
-- A responsive analyst console with overview, incident queue, asset and identity inventory, integration coverage, and audit views.
-- Search and filters, evidence timelines, session-only demo status changes, and local analyst notes.
-- Clear demo boundaries: sample records and statuses are not live signals or protection measurements; high-impact response controls are unavailable.
-- A staged 24–28 week MVP roadmap in [docs/roadmap.md](docs/roadmap.md).
+- `src/` — React/Vite demo console
+- `apps/api-server/` — Express API, security middleware, and tenant-scoped incident endpoint
+- `packages/db/` — PostgreSQL/Drizzle organization, membership, asset, incident, evidence, and audit schemas
+- `packages/api-spec/` — OpenAPI contract and code generation config
+- `packages/api-zod/` — generated request/response validation schemas
+- `packages/api-client-react/` — generated React Query API client
+- `docs/roadmap.md` — staged MVP delivery plan
 
-## Run locally
+## Requirements
 
-Requirements: Node.js 20.19+ and pnpm 10.26+.
+- Node.js 20.19 or newer
+- pnpm 10.26 or newer
+- PostgreSQL for database-backed tenant access
+
+## Run the web console
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Then open the local Vite URL printed in the terminal.
+The Vite URL is printed in the terminal. The web console is not connected to the API yet and continues to use synthetic data.
+
+## Run the API
+
+In a second terminal:
 
 ```sh
-pnpm typecheck
-pnpm build
+PORT=8080 pnpm run dev:api
 ```
 
-## Product and security boundary
+The API health endpoint is available at `/api/healthz`. Organization access and incident routes intentionally return `503` until a verified bearer-token provider is configured. User or organization IDs from request headers are never trusted.
 
-The first release is intended to integrate supported Microsoft 365/Entra signals and established endpoint-security products, then provide evidence-backed incident investigation and carefully authorized response. This repository currently implements only a synthetic-data UI prototype. Before connecting customer environments, implement and independently test authentication, tenant isolation, least-privilege integrations, audit and evidence provenance, an authorization boundary for response actions, human approval, independent outcome verification, privacy controls, and staged release/rollback safeguards.
+## Database setup
 
-Do not describe this prototype as an MDR service, claim 24/7 coverage, or make protection-performance claims. See the roadmap for scope exclusions, delivery stages, release gates, and open decisions.
+Set `DATABASE_URL` in a local `.env` file or in the deployment secret manager. The included `.env.example` is intentionally blank.
 
-## Repository layout
+```sh
+pnpm run db:push
+```
 
-- `src/App.tsx` — demo console and synthetic fixtures
-- `src/index.css` — UI theme and Tailwind styles
-- `src/components/error-boundary.tsx` — render error handling
-- `docs/roadmap.md` — MVP delivery plan
-- `SECURITY.md` — security reporting and safe-use notes
+This command is for a development database only. It applies the Drizzle schema and forces PostgreSQL row-level security on all tenant tables. The API also checks that the active database role is not a superuser or `BYPASSRLS` role and that required tables have forced RLS before resolving organization access.
+
+The schema is not a production migration. Review it, back it up, and create a proper migration and least-privilege database role before production use.
+
+## Checks
+
+```sh
+pnpm run typecheck
+pnpm run test:api
+pnpm run build
+```
+
+`pnpm --filter @workspace/api-spec run codegen` regenerates OpenAPI-derived Zod schemas and React Query hooks.
+
+## Security status
+
+Organization membership is keyed by verified identity issuer and subject. Role permissions do not include response execution. Incident queries require an active membership, set transaction-local PostgreSQL tenant context, apply an explicit organization filter, and run under forced RLS. Evidence summaries store references and brief summaries, not raw event payloads.
+
+Authentication remains intentionally deferred. Before enabling tenant routes, integrate an organization-capable identity provider and verify token signature, issuer, audience, and expiry. Do not connect customer systems or enable response actions until tenant isolation, provisioning, audit writes, data retention, privacy review, and independent response authorization are implemented and tested. See `SECURITY.md` and `docs/roadmap.md`.

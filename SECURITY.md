@@ -2,7 +2,9 @@
 
 ## Current status
 
-Cyber Defence OS is an early-stage, demo-only prototype. The current app uses synthetic records and has no live integrations, customer data stores, or security response capability. Do not enter secrets, credentials, or real telemetry into this prototype.
+Cyber Defence OS is an early-stage prototype. The web console uses synthetic records. A backend tenant foundation exists, but sign-in is intentionally deferred, the database schema has not been applied to a production database, and no live integrations or response actions are enabled.
+
+Do not enter credentials, customer telemetry, personal information, or secrets into the demo console or public issues.
 
 ## Reporting a vulnerability
 
@@ -10,8 +12,8 @@ Do not include exploit details, credentials, personal data, or customer security
 
 ## Scope
 
-Reports about the demo application's own code are in scope. Security findings from third-party systems or customer environments must only be tested with explicit authorization and reported to the affected system owner through their approved process.
+Reports about this repository's own code are in scope. Test third-party systems or customer environments only with explicit authorization, and report findings through the affected system owner's approved process.
 
 ## Safe development requirements
 
-Live tenant connections and response actions must not be enabled until least-privilege permissions, tenant isolation, secret handling, evidence provenance, independent response authorization, human approval, outcome verification, auditability, privacy review, and recovery controls are implemented and tested.
+Tenant routes must remain closed until a verified identity provider and database RLS are configured. Do not connect customer environments until least-privilege integration permissions, tenant isolation, evidence provenance, append-only audit logging, privacy controls, independent response authorization, human approval, outcome verification, and recovery controls are implemented and tested.
