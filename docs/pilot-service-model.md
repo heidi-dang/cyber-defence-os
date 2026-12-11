@@ -1,11 +1,11 @@
 # Pilot Service Coverage Options
 
-**Status:** Proposed planning options; no customer coverage or SLA is approved  
+**Status:** Provisional model selected; exact hours and service targets remain open  
 **Audience:** Australian SMB and MSP pilot planning
 
-## Recommendation
+## Provisional target
 
-Start the pilot with **defined business-hours triage and a separate critical after-hours notification path**. Publish the actual hours, timezone, severity rules, response targets, and customer responsibilities before onboarding. Do not describe the pilot as 24/7 monitored unless a staffed internal roster or a contracted provider can prove and deliver that coverage.
+The selected provisional model is **defined business-hours triage with a separate critical after-hours notification path**. Publish the actual hours, timezone, severity rules, response targets, and customer responsibilities before onboarding. Do not describe the pilot as 24/7 monitored unless a staffed internal roster or a contracted provider can prove and deliver that coverage.
 
 The after-hours path should notify the named customer contact or contracted service desk. It must not imply that a human analyst will investigate every alert outside the published hours. Security response actions remain separately authorized and are not part of this coverage decision.
 
@@ -42,10 +42,9 @@ Do not represent the service as MDR or promise 24/7 response until the coverage 
 
 ## Decisions still required
 
-- Choose one of the three coverage models for the first pilot.
 - Set the actual business-hour window and customer timezone.
 - Decide whether critical out-of-hours events go to a customer, MSP, or contracted SOC.
 - Set acknowledgement and customer-update targets after confirming staffing.
-- Confirm whether pilot participants want a managed service or software-only evaluation.
+- Confirm pilot participants want a managed service; if they want software-only evaluation, rescope the service model before onboarding.
 
 Until these decisions are approved and tested, present the product as an early-stage demo console and do not promise human monitoring coverage.
