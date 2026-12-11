@@ -5,6 +5,7 @@ import {
   pgEnum,
   pgPolicy,
   pgTable,
+  primaryKey,
   timestamp,
   uniqueIndex,
   uuid,
@@ -79,7 +80,7 @@ export const incidentStatusEnum = pgEnum("incident_status", [
 export const securityIncidentsTable = pgTable(
   "security_incidents",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     organizationId: uuid("organization_id")
       .notNull()
       .references(() => organizationsTable.id, { onDelete: "restrict" }),
@@ -97,10 +98,10 @@ export const securityIncidentsTable = pgTable(
     resolvedAt: timestamp("resolved_at", { withTimezone: true }),
   },
   (table) => [
-    uniqueIndex("security_incidents_org_id_unique").on(
-      table.organizationId,
-      table.id,
-    ),
+    primaryKey({
+      name: "security_incidents_pkey",
+      columns: [table.organizationId, table.id],
+    }),
     index("security_incidents_org_status_created_idx").on(
       table.organizationId,
       table.status,
