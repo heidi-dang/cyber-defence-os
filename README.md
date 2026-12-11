@@ -79,7 +79,7 @@ pnpm run replay:events
 
 `pnpm --filter @workspace/api-spec run codegen` regenerates OpenAPI-derived Zod schemas and React Query hooks.
 
-The replay harness uses synthetic fixtures only. It makes no database or network connections and exposes no HTTP ingestion route. Its batch, provenance, lag, loss, and retry counters are simulation outputs, not production telemetry or durable-queue measurements. The proposed production persistence design is documented in [docs/ingestion-design.md](docs/ingestion-design.md); it does not enable ingestion. The researched connector candidates and validation gates are in [docs/connector-shortlist.md](docs/connector-shortlist.md). The provisional pilot service model is business-hours triage with critical after-hours notification; exact hours and service targets remain open. See [docs/pilot-service-model.md](docs/pilot-service-model.md).
+The replay harness uses synthetic fixtures only. It makes no database or network connections and exposes no HTTP ingestion route. Its batch, provenance, lag, loss, and retry counters are simulation outputs, not production telemetry or durable-queue measurements. The proposed production persistence design is documented in [docs/ingestion-design.md](docs/ingestion-design.md); it does not enable ingestion. The researched connector candidates and validation gates are in [docs/connector-shortlist.md](docs/connector-shortlist.md). The provisional pilot service model is business-hours triage with critical after-hours notification, using weekdays 09:00–17:00 in each customer's local time as a planning window; staffing, holidays, and service targets remain open. See [docs/pilot-service-model.md](docs/pilot-service-model.md).
 
 ## Security status
 
