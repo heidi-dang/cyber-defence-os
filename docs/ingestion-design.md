@@ -110,7 +110,26 @@ Expose aggregate health metrics: accepted and duplicate counts, validation failu
 
 Normalized event data is sensitive customer security telemetry. The provisional target is **90 days of rolling retention** for normalized security events, followed by tenant-scoped deletion. This is not yet approved for a pilot or validated by privacy/legal review. It does not include audit records; audit-log retention must be decided separately.
 
-Before a pilot, confirm the 90-day target, customer export behavior, deletion schedule, legal holds, and audit-log retention through privacy/legal review and customer agreements. Do not hard-code the provisional target until that review is complete. Test deletion across events, processing state, attempts, and checkpoints. Keep any legally required audit record separate from deleted event content.
+Before a pilot, confirm the 90-day target, customer export behavior, deletion schedule, legal holds, and audit-log retention through privacy/legal review and customer agreements. Do not hard-code the provisional target until that review is complete. Event expiry removes the event and its processing state and attempt history; it does not remove connector checkpoints, which follow a separate connector-disconnect/offboarding policy. Keep any legally required audit record separate from deleted event content.
+
+### Tenant-scoped deletion acceptance checks
+
+The retention worker is not implemented yet. Before pilot approval, verify all of the following using synthetic development data and the actual restricted worker role:
+
+- [ ] Compute eligibility from immutable `received_at` in UTC, not provider-controlled `observed_at`. With a fixed `as_of` time, rows older than the 90-day cutoff are eligible; rows exactly at and newer than the cutoff remain. Confirm the exact cutoff operator in code and tests.
+- [ ] A duplicate delivery or replay does not refresh `received_at` or extend retention.
+- [ ] Obtain tenant scope only from trusted scheduled-job context and set it transaction-locally. Missing or invalid tenant context fails closed.
+- [ ] Delete only the selected tenant’s expired events. Include another tenant’s expired and unexpired records in the test and prove they remain present and inaccessible.
+- [ ] Verify forced RLS on event, processing-state, and attempt tables. The worker is not a superuser and has no `BYPASSRLS`; the ordinary API role does not receive deletion privileges.
+- [ ] Delete an expired event and its processing state and attempt history in one bounded transaction. Preserve connector checkpoints during event expiry; test their deletion separately under connector offboarding.
+- [ ] Do not race active workers: valid leases defer deletion; expired leases do not make the event eligible for processing again.
+- [ ] A failure midway through a batch rolls back that batch. Retrying the job is safe, idempotent, and does not delete rows outside the selected tenant or cutoff.
+- [ ] Record a tenant-scoped deletion audit entry with run ID, cutoff, timestamp, and counts only. Do not copy event summaries, facts, source IDs, or payloads into that audit entry.
+- [ ] Inventory and verify deletion from any future cache, search index, object storage, analytics store, or derived evidence store. The current design has no such event copies.
+- [ ] Define whether minimal deduplication tombstones outlive event content and for how long. Until that policy is approved, do not allow a stale provider backfill or manual replay to silently recreate deleted events.
+- [ ] Keep audit-log retention separate from the 90-day event-content target, and test customer export, legal hold, and offboarding behavior against the approved policy.
+
+The 90-day value remains provisional until privacy/legal review and customer agreements approve it. Any tombstone retention period is a separate decision; do not infer it from the event-retention target.
 
 ## Implementation gates
 
