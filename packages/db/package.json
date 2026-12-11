@@ -9,7 +9,8 @@
   },
   "scripts": {
     "push": "drizzle-kit push --config ./drizzle.config.ts && pnpm exec tsx ./src/force-row-level-security.ts",
-    "push-force": "drizzle-kit push --force --config ./drizzle.config.ts && pnpm exec tsx ./src/force-row-level-security.ts"
+    "push-force": "drizzle-kit push --force --config ./drizzle.config.ts && pnpm exec tsx ./src/force-row-level-security.ts",
+    "set-app-role-password": "pnpm exec tsx ./src/set-app-role-password.ts"
   },
   "dependencies": {
     "drizzle-orm": "catalog:",

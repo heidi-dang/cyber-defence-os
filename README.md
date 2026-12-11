@@ -41,15 +41,32 @@ The API health endpoint is available at `/api/healthz`. Organization access and 
 
 ## Database setup
 
-Set `DATABASE_URL` in your shell or in the deployment secret manager. The API and database commands do not auto-load `.env` files; `.env.example` only documents the variable name and is intentionally blank.
+`DATABASE_URL` is the schema-owner connection used only for development schema changes. The API must use a separate `cyber_defence_app` role. The API startup wrapper replaces the schema-owner credentials with the restricted role and removes the owner credentials from the long-running process.
+
+Set a unique password of at least 32 characters as `CYBER_DEFENCE_APP_DB_PASSWORD` in Replit Secrets (or your local secret manager). The API and database commands do not auto-load `.env` files; `.env.example` documents the variable names only.
 
 ```sh
 pnpm run db:push
 ```
 
-This command is for a development database only. It applies the Drizzle schema and forces PostgreSQL row-level security on all tenant tables. The API also checks that the active database role is not a superuser or `BYPASSRLS` role and that required tables have forced RLS before resolving organization access.
+This command is for a development database only. It applies the Drizzle schema and forces PostgreSQL row-level security on all tenant tables. Create the restricted role and its read-only grants after the schema exists:
 
-The schema is not a production migration. Review it, back it up, and create a proper migration and least-privilege database role before production use.
+```sql
+CREATE ROLE cyber_defence_app LOGIN NOSUPERUSER NOBYPASSRLS NOINHERIT;
+GRANT USAGE ON SCHEMA public TO cyber_defence_app;
+GRANT SELECT ON TABLE organizations, organization_memberships, security_incidents TO cyber_defence_app;
+```
+
+Then set the role password without printing it and run the API:
+
+```sh
+pnpm --filter @workspace/db run set-app-role-password
+pnpm run dev:api
+```
+
+The API checks that its active role is not a superuser or `BYPASSRLS` role and that every tenant table has forced RLS before resolving organization access. If the restricted password is missing, the server can still serve health checks, but database routes remain unavailable.
+
+The schema is not a production migration. Replit Publish does not carry custom roles or grants; create the restricted role and grants in production separately before using tenant APIs there.
 
 ## Checks
 
