@@ -65,6 +65,8 @@ All tenant-owned tables require forced RLS, tenant-scoped indexes, and the same-
 4. Insert the event with `ON CONFLICT DO NOTHING`. Insert its processing row only if the event insert succeeded. A duplicate must never create another processing job or overwrite the first record.
 5. If the same deduplication key arrives with a different fingerprint, keep the first event unchanged and record a bounded conflict metric/audit signal. Do not expose the original event to the connector response.
 6. A response lost after database commit is safe: the connector retries, the unique constraint recognizes the event, and the service returns an idempotent duplicate result.
+7. When event content expires, retain only a tenant-scoped HMAC-SHA-256 digest of the idempotency tuple for **30 additional days**. Store a key version, never log the digest, and do not retain the raw source event ID in the tombstone. The digest remains potentially linkable data and is subject to privacy review.
+8. During the tombstone window, matching deliveries are acknowledged as expired duplicates and are not reinserted. After the tombstone expires, reject source backfills older than the configured connector watermark; do not silently recreate expired event content.
 
 The contract currently requires `source_event_id`; it already excludes tenant and connector IDs from adapter input. Add `adapter_version` to persisted provenance before implementing storage; it is distinct from the event schema version.
 
@@ -108,9 +110,9 @@ Expose aggregate health metrics: accepted and duplicate counts, validation failu
 
 ## Retention and deletion
 
-Normalized event data is sensitive customer security telemetry. The provisional target is **90 days of rolling retention** for normalized security events, followed by tenant-scoped deletion. This is not yet approved for a pilot or validated by privacy/legal review. It does not include audit records; audit-log retention must be decided separately.
+Normalized event data is sensitive customer security telemetry. The provisional target is **90 days of rolling retention** for normalized security events, followed by tenant-scoped deletion. Keep a digest-only idempotency tombstone for **30 additional days after event-content deletion**, for a maximum of approximately 120 days from receipt when deletion runs on schedule. The tombstone contains a tenant/connector/source-scoped keyed digest, not the source event ID or event content. Both periods remain provisional and require privacy/legal review. Audit records use a separate retention policy.
 
-Before a pilot, confirm the 90-day target, customer export behavior, deletion schedule, legal holds, and audit-log retention through privacy/legal review and customer agreements. Do not hard-code the provisional target until that review is complete. Event expiry removes the event and its processing state and attempt history; it does not remove connector checkpoints, which follow a separate connector-disconnect/offboarding policy. Keep any legally required audit record separate from deleted event content.
+Before a pilot, confirm both periods, customer export behavior, deletion schedule, legal holds, and audit-log retention through privacy/legal review and customer agreements. Do not hard-code the provisional targets until that review is complete. Event expiry removes the event and its processing state and attempt history; it does not remove connector checkpoints, which follow a separate connector-disconnect/offboarding policy. Keep any legally required audit record separate from deleted event content.
 
 ### Tenant-scoped deletion acceptance checks
 
@@ -126,10 +128,12 @@ The retention worker is not implemented yet. Before pilot approval, verify all o
 - [ ] A failure midway through a batch rolls back that batch. Retrying the job is safe, idempotent, and does not delete rows outside the selected tenant or cutoff.
 - [ ] Record a tenant-scoped deletion audit entry with run ID, cutoff, timestamp, and counts only. Do not copy event summaries, facts, source IDs, or payloads into that audit entry.
 - [ ] Inventory and verify deletion from any future cache, search index, object storage, analytics store, or derived evidence store. The current design has no such event copies.
-- [ ] Define whether minimal deduplication tombstones outlive event content and for how long. Until that policy is approved, do not allow a stale provider backfill or manual replay to silently recreate deleted events.
+- [ ] Create the keyed tombstone as part of the event-expiry transaction. Verify it contains no event payload or raw source ID, is tenant/connector scoped, is never logged, and expires 30 days after content deletion.
+- [ ] Verify matching retries are treated as expired duplicates during the tombstone window; after expiry, stale provider backfills and manual replays cannot silently recreate expired events.
+- [ ] Test tombstone key-version lookup during rotation, and ensure old key versions remain available only until all tombstones using them expire.
 - [ ] Keep audit-log retention separate from the 90-day event-content target, and test customer export, legal hold, and offboarding behavior against the approved policy.
 
-The 90-day value remains provisional until privacy/legal review and customer agreements approve it. Any tombstone retention period is a separate decision; do not infer it from the event-retention target.
+The 90-day event-content target and 30-day additional tombstone period remain provisional until privacy/legal review and customer agreements approve them. Neither value is implemented in code.
 
 ## Implementation gates
 

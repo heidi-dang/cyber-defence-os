@@ -18,8 +18,8 @@ This roadmap treats the brief’s 24–28 weeks as a target, not a commitment. W
 
 - **Stage 0:** Engineering scope is established; market validation, target Microsoft license tiers, endpoint shortlist, AI provider and processing region, service coverage, and pilot participants remain open.
 - **Stage 1:** Development tenant tables use forced RLS and a restricted application role. Bearer authentication is deliberately deferred, so the stage is incomplete and tenant routes remain fail-closed.
-- **Stage 2:** A versioned, source-neutral v1 event envelope and an offline replay lab cover synthetic identity, endpoint, email, and cloud events. The lab batches events, tracks source provenance, and simulates deduplication, ordering, schema rejection, lag, delivery loss, and retries. The proposed PostgreSQL-backed persistence, idempotency, backpressure, and replay design is documented in [docs/ingestion-design.md](ingestion-design.md); it remains design-only, with no ingestion endpoint or live integration enabled. A provisional 90-day rolling retention target for normalized events is recorded pending privacy/legal review; audit-log retention is separate. Tenant-scoped deletion acceptance checks are documented; no retention worker exists.
-- **Next:** Resolve trusted connector identity and load-tested capacity thresholds, confirm the 90-day target with privacy/legal review, and decide deduplication-tombstone retention before creating event tables, workers, or routes. Sign-in remains deferred.
+- **Stage 2:** A versioned, source-neutral v1 event envelope and an offline replay lab cover synthetic identity, endpoint, email, and cloud events. The lab batches events, tracks source provenance, and simulates deduplication, ordering, schema rejection, lag, delivery loss, and retries. The proposed PostgreSQL-backed persistence, idempotency, backpressure, and replay design is documented in [docs/ingestion-design.md](ingestion-design.md); it remains design-only, with no ingestion endpoint or live integration enabled. Provisional targets of 90 days for normalized event content and 30 additional days for digest-only idempotency tombstones are recorded pending privacy/legal review; audit-log retention is separate. Tenant-scoped deletion acceptance checks are documented; no retention worker exists.
+- **Next:** Resolve trusted connector identity and load-tested capacity thresholds, confirm both provisional retention periods and stale-backfill handling through privacy/legal review, and only then create event tables, workers, or routes. Sign-in remains deferred.
 
 ## Outcomes and release boundary
 
@@ -145,7 +145,7 @@ Bring in external specialists early for Australian privacy/employment-law review
 5. What are the exact business-hours monitoring window and critical escalation commitments?
 6. Which pilot customers and MSP partners are available, and what telemetry are they authorising?
 7. What budget and team availability are approved, and which external reviews are funded?
-8. Does the provisional 90-day normalized-event retention and deletion policy meet privacy/legal and customer requirements, how should deduplication tombstones be retained, and what separate audit-log retention applies?
+8. Do the provisional 90-day event-content and 30-day additional digest-tombstone periods meet privacy/legal and customer requirements, what stale-backfill policy applies after tombstone expiry, and what separate audit-log retention applies?
 
 ## Planning assumptions and confidence
 
