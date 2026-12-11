@@ -66,7 +66,7 @@ All tenant-owned tables require forced RLS, tenant-scoped indexes, and the same-
 5. If the same deduplication key arrives with a different fingerprint, keep the first event unchanged and record a bounded conflict metric/audit signal. Do not expose the original event to the connector response.
 6. A response lost after database commit is safe: the connector retries, the unique constraint recognizes the event, and the service returns an idempotent duplicate result.
 7. When event content expires, retain only a tenant-scoped HMAC-SHA-256 digest of the idempotency tuple for **30 additional days**. Store a key version, never log the digest, and do not retain the raw source event ID in the tombstone. The digest remains potentially linkable data and is subject to privacy review.
-8. During the tombstone window, matching deliveries are acknowledged as expired duplicates and are not reinserted. After the tombstone expires, reject source backfills older than the configured connector watermark; do not silently recreate expired event content.
+8. During the tombstone window, matching deliveries are acknowledged as expired duplicates and are not reinserted. After the tombstone expires, reject automatic backfills whose `observed_at` is more than **90 days old**; do not silently recreate expired event content.
 
 The contract currently requires `source_event_id`; it already excludes tenant and connector IDs from adapter input. Add `adapter_version` to persisted provenance before implementing storage; it is distinct from the event schema version.
 
@@ -79,13 +79,14 @@ Initial proposed request limits:
 - Keep the existing 64 KiB per-event schema limit.
 - Maximum 100 rows per worker claim and 100 events per manual replay request.
 
-Validate the entire batch before opening a write transaction. If any event is malformed, oversized, or attempts to set trusted tenant metadata, reject the batch without partial writes. Duplicates are valid idempotent outcomes, not validation failures.
+Validate the entire batch before opening a write transaction. If any event is malformed, oversized, attempts to set trusted tenant metadata, or falls outside the automatic backfill window, reject the batch without partial writes. Duplicates are valid idempotent outcomes, not validation failures.
 
 Return `202 Accepted` only after the transaction commits. Return:
 
 - `400` or `422` for invalid request structure or event schema, with bounded issue paths but no echoed event data.
 - `413` for body or event size limits.
 - `401` or `403` when connector identity or scope is invalid.
+- `422` with a bounded `stale_event` code when `observed_at` is older than the automatic backfill horizon.
 - `429` or `503` with `Retry-After` when rate limits, database health, or queue high-water marks require backpressure.
 
 Do not acknowledge work into an in-memory queue. Keep the first implementation database-backed. Measure pending depth, oldest pending age, database pool pressure, and per-tenant rates. Configure global and per-tenant high-water marks only after a load test; when exceeded, refuse new work before durable acceptance. Apply per-connector rate limits and fair worker scheduling so one tenant cannot consume the entire processing budget.
@@ -102,11 +103,19 @@ For uncertain outcomes such as a connection loss during commit, return a retryab
 - Replaying an event must not duplicate downstream incidents or other derived records; derived writes need their own unique key based on the source event and rule/version.
 - For polling sources, advance the connector checkpoint only after every covered event is durable. On restart, replaying the provider page must be safe through the same unique constraint.
 
+## Backfill and late-arriving events
+
+Allow automatic connector backfill for events with `observed_at` at or after `as_of - 90 days`, where `as_of` is server time in UTC. Reject older events with a bounded `stale_event` result before writing any part of the batch. The exact cutoff is inclusive: an event exactly at the boundary is eligible; an event one instant older is not.
+
+This 90-day source-event age limit is separate from 90 days of event-content retention measured from `received_at`, and from the 30-day tombstone period after event deletion. The three clocks must not reset one another. Replays of stored events may repeat processing but cannot change `observed_at` or `received_at`; the replay path cannot import deleted events or bypass the automatic backfill limit.
+
+Define and test a per-connector tolerance for future `observed_at` timestamps before enabling a connector. Reject events beyond that tolerance rather than allowing a future timestamp to evade the stale-event cutoff. Any exception for older historical recovery requires a separately authorized, audited import design; no such bypass is enabled by this proposal.
+
 ## Ordering, lag, and health metrics
 
 Accept valid out-of-order events and preserve both timestamps; do not discard them. Track late-arrival counts and event lag (`received_at - observed_at`) per connector. Detection rules that depend on time windows must use event time with a documented watermark and late-event policy.
 
-Expose aggregate health metrics: accepted and duplicate counts, validation failures, conflicting source IDs, pending depth, oldest pending age, retry/dead-letter counts, event-lag percentiles, rate-limit responses, and database write failures. Keep metrics tenant-scoped or aggregated; do not put event summaries, facts, email subjects, or credentials in metric labels.
+Expose aggregate health metrics: accepted and duplicate counts, stale-event rejections, validation failures, conflicting source IDs, pending depth, oldest pending age, retry/dead-letter counts, event-lag percentiles, rate-limit responses, and database write failures. Keep metrics tenant-scoped or aggregated; do not put event summaries, facts, email subjects, or credentials in metric labels.
 
 ## Retention and deletion
 
@@ -129,11 +138,13 @@ The retention worker is not implemented yet. Before pilot approval, verify all o
 - [ ] Record a tenant-scoped deletion audit entry with run ID, cutoff, timestamp, and counts only. Do not copy event summaries, facts, source IDs, or payloads into that audit entry.
 - [ ] Inventory and verify deletion from any future cache, search index, object storage, analytics store, or derived evidence store. The current design has no such event copies.
 - [ ] Create the keyed tombstone as part of the event-expiry transaction. Verify it contains no event payload or raw source ID, is tenant/connector scoped, is never logged, and expires 30 days after content deletion.
-- [ ] Verify matching retries are treated as expired duplicates during the tombstone window; after expiry, stale provider backfills and manual replays cannot silently recreate expired events.
+- [ ] Verify matching retries are treated as expired duplicates during the tombstone window; after expiry, automatic backfills older than 90 days by `observed_at` are rejected and cannot silently recreate expired events.
+- [ ] With a fixed UTC `as_of`, accept an event exactly at the 90-day backfill boundary and reject one just older. Reject future `observed_at` values outside the connector’s configured clock-skew tolerance.
+- [ ] Verify replaying a stored event cannot refresh retention timestamps or bypass the automatic backfill limit. Any historical-import exception requires a separate authorization and audit design.
 - [ ] Test tombstone key-version lookup during rotation, and ensure old key versions remain available only until all tombstones using them expire.
 - [ ] Keep audit-log retention separate from the 90-day event-content target, and test customer export, legal hold, and offboarding behavior against the approved policy.
 
-The 90-day event-content target and 30-day additional tombstone period remain provisional until privacy/legal review and customer agreements approve them. Neither value is implemented in code.
+The 90-day event-content target, 30-day additional tombstone period, and 90-day automatic backfill horizon remain provisional until privacy/legal review and connector validation approve them. None is implemented in code.
 
 ## Implementation gates
 
@@ -141,7 +152,7 @@ Do not implement the event tables or ingestion route until all of these are true
 
 1. Sign-in and connector authentication establish trusted organization and connector identity.
 2. The connector registration and secret-rotation/revocation model is defined.
-3. Event retention and deletion requirements are approved.
+3. Event retention, tombstone, automatic backfill, and future-clock-skew requirements are approved.
 4. A restricted ingestion role and worker role are provisioned and verified; neither bypasses RLS.
 5. Tenant-isolation, concurrent duplicate, transaction-failure, worker-crash/lease-expiry, poison-event, replay, and backpressure tests pass.
 6. Load tests set queue and rate-limit thresholds and verify a saturated service rejects work without acknowledging it.
