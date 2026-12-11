@@ -74,9 +74,12 @@ The schema is not a production migration. Replit Publish does not carry custom r
 pnpm run typecheck
 pnpm run test:api
 pnpm run build
+pnpm run replay:events
 ```
 
 `pnpm --filter @workspace/api-spec run codegen` regenerates OpenAPI-derived Zod schemas and React Query hooks.
+
+The replay harness uses synthetic fixtures only. It makes no database or network connections and exposes no HTTP ingestion route.
 
 ## Security status
 
