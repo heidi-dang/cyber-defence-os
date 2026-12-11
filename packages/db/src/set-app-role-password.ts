@@ -40,13 +40,19 @@ try {
   }
 
   const statement = await pool.query<{ command: string }>(
-    "SELECT format('ALTER ROLE cyber_defence_app PASSWORD %L', $1) AS command",
+    "SELECT format('ALTER ROLE cyber_defence_app PASSWORD %L', $1::text) AS command",
     [password],
   );
   await pool.query(statement.rows[0]!.command);
   console.log("The restricted app-role password is configured. The secret was not printed.");
-} catch {
-  console.error("App-role password setup failed. The secret was not printed.");
+} catch (error) {
+  const errorCode =
+    error && typeof error === "object" && "code" in error
+      ? String(error.code)
+      : "unknown";
+  console.error(
+    `App-role password setup failed (error code: ${errorCode}). The secret was not printed.`,
+  );
   process.exitCode = 1;
 } finally {
   await pool.end();
