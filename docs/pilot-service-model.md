@@ -7,7 +7,7 @@
 
 The selected provisional model is **defined business-hours triage with a separate critical after-hours notification path**. The planning window is **weekdays, 09:00–17:00 in each customer's local time**. This is not a staffing commitment or an SLA. Confirm the staffed schedule, holiday handling, severity rules, response targets, and customer responsibilities before onboarding. Do not describe the pilot as 24/7 monitored unless a staffed internal roster or a contracted provider can prove and deliver that coverage.
 
-The after-hours path should notify the named customer contact or contracted service desk. It must not imply that a human analyst will investigate every alert outside the published hours. Security response actions remain separately authorized and are not part of this coverage decision.
+The provisional after-hours path notifies the customer's named primary and backup contacts. It must not imply that a human analyst will investigate every alert outside the published hours. Security response actions remain separately authorized and are not part of this coverage decision.
 
 ## Coverage options
 
@@ -22,7 +22,7 @@ The after-hours path should notify the named customer contact or contracted serv
 Before any pilot claim is made, record:
 
 1. **Coverage window:** validate the provisional weekday 09:00–17:00 customer-local window against the staffed roster; define holiday handling and which customer or MSP staff own the queue.
-2. **After-hours rule:** what qualifies as critical, who receives the notification, acknowledgement expectations, backup contacts, and what happens if nobody responds.
+2. **After-hours rule:** define what qualifies as critical, confirm named customer primary and backup contacts, set acknowledgement expectations, and decide what happens if nobody responds.
 3. **Response targets:** separate targets for alert delivery, human acknowledgement, investigation start, and customer update. Do not label targets as an SLA until staffing and measurement support them.
 4. **Scope and exclusions:** supported integrations and detections, unsupported licenses/signals, customer-side prerequisites, and events that are informational rather than actively monitored.
 5. **Customer responsibilities:** contact maintenance, endpoint and tenant access, consent, escalation decisions, and authorization for any response.
@@ -43,7 +43,8 @@ Do not represent the service as MDR or promise 24/7 response until the coverage 
 ## Decisions still required
 
 - Validate that the provisional weekday 09:00–17:00 customer-local window can be staffed and define holiday handling.
-- Decide whether critical out-of-hours events go to a customer, MSP, or contracted SOC.
+- Confirm the named customer primary and backup contacts, their consent, and how contact details stay current.
+- Define what qualifies as critical and the acknowledgement/fallback process if neither contact responds.
 - Set acknowledgement and customer-update targets after confirming staffing.
 - Confirm pilot participants want a managed service; if they want software-only evaluation, rescope the service model before onboarding.
 
