@@ -16,10 +16,10 @@ This roadmap treats the brief’s 24–28 weeks as a target, not a commitment. W
 
 ## Current implementation status
 
-- **Stage 0:** Engineering scope is established; market validation, target Microsoft license tiers, endpoint shortlist, AI provider and processing region, service coverage, and pilot participants remain open.
+- **Stage 0:** Engineering scope is established. A researched connector shortlist is in [docs/connector-shortlist.md](connector-shortlist.md): Entra sign-in via Graph is the first Microsoft candidate, Defender for Business is the first endpoint candidate, with Huntress as an MSP alternative and CrowdStrike as a later customer-led option. License/tenant validation, pilot installed base, data region, and market/service decisions remain open.
 - **Stage 1:** Development tenant tables use forced RLS and a restricted application role. Bearer authentication is deliberately deferred, so the stage is incomplete and tenant routes remain fail-closed.
 - **Stage 2:** A versioned, source-neutral v1 event envelope and an offline replay lab cover synthetic identity, endpoint, email, and cloud events. The lab batches events, tracks source provenance, and simulates deduplication, ordering, schema rejection, lag, delivery loss, and retries. The proposed PostgreSQL-backed persistence, idempotency, backpressure, and replay design is documented in [docs/ingestion-design.md](ingestion-design.md); it remains design-only, with no ingestion endpoint or live integration enabled. Provisional targets are 90 days for normalized event content, 30 additional days for digest-only idempotency tombstones, and a 90-day automatic backfill limit by source observed_at. They remain pending privacy/legal and connector review; audit-log retention is separate. Tenant-scoped deletion acceptance checks are documented; no retention worker exists.
-- **Next:** Resolve trusted connector identity and load-tested capacity thresholds, confirm the three provisional 90/30/90-day policies through privacy/legal and connector review, and define per-connector future-clock-skew tolerance before creating event tables, workers, or routes. Sign-in remains deferred.
+- **Next:** Validate Entra Graph access and Defender for Business multi-tenant alert support in licensed test tenants; compare pilot MSP installed base and vendor data-handling terms. Resolve trusted connector identity, capacity thresholds, future-clock-skew tolerance, and privacy/legal approval of the 90/30/90-day event policies before implementation. Sign-in remains deferred; no live connector is enabled.
 
 ## Outcomes and release boundary
 
@@ -139,8 +139,8 @@ Bring in external specialists early for Australian privacy/employment-law review
 ## Open decisions to resolve before committing delivery
 
 1. Who is the single approver, and who owns technical/security decisions?
-2. Which initial customer segment and Microsoft 365 license tiers are in scope?
-3. Which endpoint product or integration is the first supported path?
+2. Which Microsoft 365/Entra license tiers will the pilot support, given Graph access requirements and 7-day Free versus 30-day P1/P2 log retention?
+3. Which endpoint should the pilot validate first: Defender for Business, Huntress, or CrowdStrike, based on installed base, entitlements, API scope, and data handling?
 4. Which AI provider and processing locations are permitted for pilot data?
 5. What are the exact business-hours monitoring window and critical escalation commitments?
 6. Which pilot customers and MSP partners are available, and what telemetry are they authorising?
