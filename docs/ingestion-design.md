@@ -1,0 +1,124 @@
+# Security Event Ingestion Design
+
+**Status:** Proposed design; no ingestion implementation is enabled  
+**Scope:** Persistence, idempotency, bounded processing, backpressure, and replay  
+**Applies to:** The v1 normalized event contract and future authenticated connectors
+
+## Decision summary
+
+Use PostgreSQL as the first durable event store and work queue. Persist a validated, tenant-scoped canonical event and its processing-state row in one transaction. Do not acknowledge an event until that transaction commits. Add an external queue only when load tests show PostgreSQL cannot meet the agreed throughput and latency targets; if added, publish through a transactional outbox rather than a database-plus-queue dual write.
+
+This is a design recommendation, not permission to create an ingestion route. Sign-in and connector identity remain unresolved, so live tenant ingestion stays disabled.
+
+## Security and data principles
+
+- Resolve the organization and connector from authenticated server-side identity. Never accept tenant or connector IDs from the event body.
+- Require a verified connector identity and an active organization membership or service authorization before opening a tenant transaction.
+- Set the tenant context transaction-locally and enforce `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY` on every tenant-owned event and processing table.
+- Use separate least-privilege roles for schema changes, event ingestion, and background processing. Runtime roles must not be superusers or have `BYPASSRLS`.
+- Persist only contract-validated, allowlisted, redacted facts. Do not store raw vendor payloads, credentials, access tokens, or unredacted message bodies.
+- Keep event records immutable. Store processing state, retries, and replay attempts separately so reprocessing never rewrites source evidence.
+- Do not log event payloads. Logs and metrics may include a request correlation ID, bounded error codes, connector ID, and aggregate counts.
+
+## Proposed storage model
+
+### `security_events`
+
+Append-only canonical event store. Candidate columns:
+
+| Field | Purpose |
+|---|---|
+| `id` | Server-generated event UUID |
+| `organization_id` | Tenant boundary; set from trusted connector context |
+| `connector_id` | Registered connector identity; must belong to the organization |
+| `schema_version` | Contract version |
+| `adapter_version` | Adapter/normalizer version needed to explain mappings |
+| `source_category`, `source_system`, `source_event_id` | Source provenance and stable deduplication inputs |
+| `observed_at`, `received_at` | Source time and server receipt time; retain both |
+| `deduplication_fingerprint` | SHA-256 of stable canonical content plus tenant and connector scope |
+| `event_type`, `actor`, `asset`, `summary`, `facts` | Validated normalized event fields; no raw payload |
+| `created_at` | Database insertion time |
+
+Use a unique constraint on `(organization_id, connector_id, source_system, source_event_id)`. Keep this table unpartitioned for the first implementation so PostgreSQL can enforce that tenant-scoped uniqueness directly. Revisit partitioning only after measured volume requires it; partitioning must not weaken idempotency.
+
+### `security_event_processing`
+
+One row per event, inserted in the same transaction as the event. Candidate fields: `organization_id`, `event_id`, `status`, `attempt_count`, `available_at`, `lease_expires_at`, `processed_at`, and a bounded `last_error_code`. Enforce a composite foreign key to the event so a processing row cannot cross tenants.
+
+Use `pending`, `leased`, `processed`, and `dead_letter` states. Workers claim a bounded batch with `FOR UPDATE SKIP LOCKED`, apply tenant context for each transaction, and lease rows with an expiry so a crashed worker does not strand work.
+
+### `security_event_attempts`
+
+Append-only processing history: tenant, event ID, attempt number, start/end time, outcome, replay reason, and a bounded error code. Do not store stack traces or event payloads. This record supports audit and repeatable failure analysis.
+
+### `connector_checkpoints`
+
+For polling connectors, keep the opaque provider cursor scoped to one organization and connector. Update a cursor only in the same transaction that durably records all events covered by that cursor. Encrypt cursor material if it contains sensitive data. Webhook connectors may not need checkpoints.
+
+All tenant-owned tables require forced RLS, tenant-scoped indexes, and the same-organization foreign-key rules used by the existing tenant schema. The connector table and trusted connector identity model must exist before adding the event foreign keys.
+
+## Idempotency and duplicate handling
+
+1. Require a stable `source_event_id`; adapters must derive one deterministically when a provider has no native event ID. Reject events without one rather than guessing from timestamps or mutable content.
+2. Deduplicate on `(organization_id, connector_id, source_system, source_event_id)`. This identity is stable across HTTP retries and connector reconnects.
+3. Treat the fingerprint as a content-change diagnostic, not as the primary deduplication key.
+4. Insert the event with `ON CONFLICT DO NOTHING`. Insert its processing row only if the event insert succeeded. A duplicate must never create another processing job or overwrite the first record.
+5. If the same deduplication key arrives with a different fingerprint, keep the first event unchanged and record a bounded conflict metric/audit signal. Do not expose the original event to the connector response.
+6. A response lost after database commit is safe: the connector retries, the unique constraint recognizes the event, and the service returns an idempotent duplicate result.
+
+The contract currently requires `source_event_id`; it already excludes tenant and connector IDs from adapter input. Add `adapter_version` to persisted provenance before implementing storage; it is distinct from the event schema version.
+
+## Bounded ingestion and backpressure
+
+Initial proposed request limits:
+
+- Maximum 100 events per batch.
+- Maximum 1 MiB serialized request body, whichever limit is reached first.
+- Keep the existing 64 KiB per-event schema limit.
+- Maximum 100 rows per worker claim and 100 events per manual replay request.
+
+Validate the entire batch before opening a write transaction. If any event is malformed, oversized, or attempts to set trusted tenant metadata, reject the batch without partial writes. Duplicates are valid idempotent outcomes, not validation failures.
+
+Return `202 Accepted` only after the transaction commits. Return:
+
+- `400` or `422` for invalid request structure or event schema, with bounded issue paths but no echoed event data.
+- `413` for body or event size limits.
+- `401` or `403` when connector identity or scope is invalid.
+- `429` or `503` with `Retry-After` when rate limits, database health, or queue high-water marks require backpressure.
+
+Do not acknowledge work into an in-memory queue. Keep the first implementation database-backed. Measure pending depth, oldest pending age, database pool pressure, and per-tenant rates. Configure global and per-tenant high-water marks only after a load test; when exceeded, refuse new work before durable acceptance. Apply per-connector rate limits and fair worker scheduling so one tenant cannot consume the entire processing budget.
+
+For uncertain outcomes such as a connection loss during commit, return a retryable error. The source must retry using the same idempotency key. Never report a failed or uncommitted write as accepted.
+
+## Retry, failure, and replay
+
+- Delivery is at-least-once; downstream processing must be idempotent. Do not claim exactly-once delivery.
+- Retry transient processing failures up to five total attempts with exponential backoff, jitter, and a 15-minute cap. Mark permanent failures immediately. Move events to `dead_letter` after the retry limit and alert an operator.
+- Store a bounded error code and attempt history; do not persist secrets, stack traces, or raw rejected payloads.
+- Preserve `observed_at`, original `received_at`, source IDs, and event contents during replay. A replay creates a new processing attempt; it does not create a new event or alter source evidence.
+- Require an authenticated, tenant-scoped operator action with a reason, audit record, and maximum batch size. Start with dry-run support. No response actions or external side effects are allowed from replay.
+- Replaying an event must not duplicate downstream incidents or other derived records; derived writes need their own unique key based on the source event and rule/version.
+- For polling sources, advance the connector checkpoint only after every covered event is durable. On restart, replaying the provider page must be safe through the same unique constraint.
+
+## Ordering, lag, and health metrics
+
+Accept valid out-of-order events and preserve both timestamps; do not discard them. Track late-arrival counts and event lag (`received_at - observed_at`) per connector. Detection rules that depend on time windows must use event time with a documented watermark and late-event policy.
+
+Expose aggregate health metrics: accepted and duplicate counts, validation failures, conflicting source IDs, pending depth, oldest pending age, retry/dead-letter counts, event-lag percentiles, rate-limit responses, and database write failures. Keep metrics tenant-scoped or aggregated; do not put event summaries, facts, email subjects, or credentials in metric labels.
+
+## Retention and deletion
+
+Normalized event data is sensitive customer security telemetry. The retention period, customer export behavior, deletion schedule, legal holds, and audit-log retention remain product/privacy decisions and must be resolved before a customer pilot. Do not invent a universal retention period in code. Enforce the approved policy with tenant-scoped deletion jobs and test deletion across events, processing state, attempts, and checkpoints. Keep any legally required audit record separate from deleted event content.
+
+## Implementation gates
+
+Do not implement the event tables or ingestion route until all of these are true:
+
+1. Sign-in and connector authentication establish trusted organization and connector identity.
+2. The connector registration and secret-rotation/revocation model is defined.
+3. Event retention and deletion requirements are approved.
+4. A restricted ingestion role and worker role are provisioned and verified; neither bypasses RLS.
+5. Tenant-isolation, concurrent duplicate, transaction-failure, worker-crash/lease-expiry, poison-event, replay, and backpressure tests pass.
+6. Load tests set queue and rate-limit thresholds and verify a saturated service rejects work without acknowledging it.
+
+The current sign-in decision is deferred, so this design adds no schema, route, worker, or live connector. The offline replay harness remains the only event-processing executable.

@@ -79,7 +79,7 @@ pnpm run replay:events
 
 `pnpm --filter @workspace/api-spec run codegen` regenerates OpenAPI-derived Zod schemas and React Query hooks.
 
-The replay harness uses synthetic fixtures only. It makes no database or network connections and exposes no HTTP ingestion route. Its batch, provenance, lag, loss, and retry counters are simulation outputs, not production telemetry or durable-queue measurements.
+The replay harness uses synthetic fixtures only. It makes no database or network connections and exposes no HTTP ingestion route. Its batch, provenance, lag, loss, and retry counters are simulation outputs, not production telemetry or durable-queue measurements. The proposed production persistence design is documented in [docs/ingestion-design.md](docs/ingestion-design.md); it does not enable ingestion.
 
 ## Security status
 
