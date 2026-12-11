@@ -8,20 +8,27 @@ import {
 type SyntheticFixture = {
   name: string;
   input: unknown;
+  attempts?: number;
+  deliveryLost?: boolean;
 };
 
 type AcceptedSummary = {
   fixture: string;
   eventId: string;
   sourceCategory: SourceEventInputV1["sourceCategory"];
+  sourceSystem: string;
+  sourceEventId: string;
   eventType: string;
   observedAt: string;
   receivedAt: string;
+  eventLagSeconds: number;
+  deliveryAttempts: number;
   outOfOrder: boolean;
 };
 
 const simulatedOrganizationId = "00000000-0000-4000-8000-000000000001";
-const replayReceivedAt = "2026-12-11T03:00:00.000Z";
+const replayReceivedAt = "2026-12-11T02:05:00.000Z";
+const maxBatchSize = 3;
 
 const identityEvent: SourceEventInputV1 = {
   schemaVersion: "1.0",
@@ -90,6 +97,24 @@ const fixtures: SyntheticFixture[] = [
       ...identityEvent,
       sourceEventId: "synthetic-signin-000",
       observedAt: "2026-12-11T01:59:00.000Z",
+    },
+  },
+  {
+    name: "identity-after-transient-retry",
+    attempts: 2,
+    input: {
+      ...identityEvent,
+      sourceEventId: "synthetic-signin-retry-001",
+      observedAt: "2026-12-11T02:04:00.000Z",
+    },
+  },
+  {
+    name: "synthetic-delivery-lost",
+    deliveryLost: true,
+    input: {
+      ...identityEvent,
+      sourceEventId: "synthetic-signin-lost-001",
+      observedAt: "2026-12-11T02:04:30.000Z",
     },
   },
   {
@@ -169,90 +194,144 @@ function replaySyntheticEvents(inputFixtures: SyntheticFixture[]) {
     fixture: string;
     issues: Array<{ code: string; path: string }>;
   }> = [];
+  const dropped: string[] = [];
   let outOfOrderCount = 0;
+  let deliveryAttemptCount = 0;
+  let retryCount = 0;
+  let batchCount = 0;
+  let largestBatch = 0;
 
-  for (const fixture of inputFixtures) {
-    const parsed = sourceEventInputV1Schema.safeParse(fixture.input);
-    if (!parsed.success) {
-      rejected.push({
-        fixture: fixture.name,
-        issues: parsed.error.issues.map((issue) => ({
-          code: issue.code,
-          path: issue.path.join("."),
-        })),
+  for (let offset = 0; offset < inputFixtures.length; offset += maxBatchSize) {
+    const batch = inputFixtures.slice(offset, offset + maxBatchSize);
+    batchCount += 1;
+    largestBatch = Math.max(largestBatch, batch.length);
+
+    for (const fixture of batch) {
+      const attempts = fixture.attempts ?? 1;
+      if (!Number.isInteger(attempts) || attempts < 1) {
+        throw new Error(`Invalid synthetic delivery attempt count: ${fixture.name}`);
+      }
+      deliveryAttemptCount += attempts;
+      retryCount += attempts - 1;
+
+      if (fixture.deliveryLost) {
+        dropped.push(fixture.name);
+        continue;
+      }
+
+      const parsed = sourceEventInputV1Schema.safeParse(fixture.input);
+      if (!parsed.success) {
+        rejected.push({
+          fixture: fixture.name,
+          issues: parsed.error.issues.map((issue) => ({
+            code: issue.code,
+            path: issue.path.join("."),
+          })),
+        });
+        continue;
+      }
+
+      const event = parsed.data;
+      const dedupeKey = deduplicationKey(event);
+      if (seenEvents.has(dedupeKey)) {
+        duplicates.push(fixture.name);
+        continue;
+      }
+      seenEvents.add(dedupeKey);
+
+      const connectorId = connectorIdFor(event);
+      const sourceKey = `${event.sourceCategory}:${event.sourceSystem}:${connectorId}`;
+      const observedAt = Date.parse(event.observedAt);
+      const latestObservedAt = latestObservedBySource.get(sourceKey);
+      const outOfOrder =
+        latestObservedAt !== undefined && observedAt < latestObservedAt;
+
+      if (outOfOrder) {
+        outOfOrderCount += 1;
+      } else {
+        latestObservedBySource.set(sourceKey, observedAt);
+      }
+
+      const eventId = deterministicUuid(`synthetic-event:${dedupeKey}`);
+      const canonicalEvent = canonicalSecurityEventV1Schema.parse({
+        ...event,
+        eventId,
+        organizationId: simulatedOrganizationId,
+        connectorId,
+        receivedAt: replayReceivedAt,
+        deduplicationFingerprint: sha256(
+          stableSerialize({
+            organizationId: simulatedOrganizationId,
+            connectorId,
+            event,
+          }),
+        ),
       });
-      continue;
+
+      accepted.push({
+        fixture: fixture.name,
+        eventId: canonicalEvent.eventId,
+        sourceCategory: canonicalEvent.sourceCategory,
+        sourceSystem: canonicalEvent.sourceSystem,
+        sourceEventId: canonicalEvent.sourceEventId,
+        eventType: canonicalEvent.eventType,
+        observedAt: canonicalEvent.observedAt,
+        receivedAt: canonicalEvent.receivedAt,
+        eventLagSeconds:
+          (Date.parse(canonicalEvent.receivedAt) -
+            Date.parse(canonicalEvent.observedAt)) /
+          1000,
+        deliveryAttempts: attempts,
+        outOfOrder,
+      });
     }
-
-    const event = parsed.data;
-    const dedupeKey = deduplicationKey(event);
-    if (seenEvents.has(dedupeKey)) {
-      duplicates.push(fixture.name);
-      continue;
-    }
-    seenEvents.add(dedupeKey);
-
-    const connectorId = connectorIdFor(event);
-    const sourceKey = `${event.sourceCategory}:${event.sourceSystem}:${connectorId}`;
-    const observedAt = Date.parse(event.observedAt);
-    const latestObservedAt = latestObservedBySource.get(sourceKey);
-    const outOfOrder =
-      latestObservedAt !== undefined && observedAt < latestObservedAt;
-
-    if (outOfOrder) {
-      outOfOrderCount += 1;
-    } else {
-      latestObservedBySource.set(sourceKey, observedAt);
-    }
-
-    const eventId = deterministicUuid(`synthetic-event:${dedupeKey}`);
-    const canonicalEvent = canonicalSecurityEventV1Schema.parse({
-      ...event,
-      eventId,
-      organizationId: simulatedOrganizationId,
-      connectorId,
-      receivedAt: replayReceivedAt,
-      deduplicationFingerprint: sha256(
-        stableSerialize({
-          organizationId: simulatedOrganizationId,
-          connectorId,
-          event,
-        }),
-      ),
-    });
-
-    accepted.push({
-      fixture: fixture.name,
-      eventId: canonicalEvent.eventId,
-      sourceCategory: canonicalEvent.sourceCategory,
-      eventType: canonicalEvent.eventType,
-      observedAt: canonicalEvent.observedAt,
-      receivedAt: canonicalEvent.receivedAt,
-      outOfOrder,
-    });
   }
 
+  const lags = accepted.map((event) => event.eventLagSeconds);
+  const lagTotal = lags.reduce((total, lag) => total + lag, 0);
   return {
     mode: "synthetic-only",
     externalConnections: 0,
     fixtureCount: inputFixtures.length,
+    processing: {
+      maxBatchSize,
+      batches: batchCount,
+      largestBatch,
+    },
     counts: {
       accepted: accepted.length,
       duplicates: duplicates.length,
       rejected: rejected.length,
+      dropped: dropped.length,
+      deliveryAttempts: deliveryAttemptCount,
+      retries: retryCount,
       outOfOrder: outOfOrderCount,
+    },
+    syntheticDeliveryLossRate:
+      inputFixtures.length === 0
+        ? 0
+        : Number((dropped.length / inputFixtures.length).toFixed(3)),
+    eventLagSeconds: {
+      count: lags.length,
+      min: Math.min(...lags),
+      max: Math.max(...lags),
+      average: Number((lagTotal / lags.length).toFixed(1)),
     },
     accepted,
     duplicates,
+    dropped,
     rejected,
   };
 }
 
 const result = replaySyntheticEvents(fixtures);
 const expectedCounts = {
-  accepted: 5,
+  accepted: 6,
   duplicates: 1,
   rejected: 2,
+  dropped: 1,
+  deliveryAttempts: 11,
+  retries: 1,
   outOfOrder: 1,
 };
 
@@ -260,7 +339,14 @@ if (
   result.counts.accepted !== expectedCounts.accepted ||
   result.counts.duplicates !== expectedCounts.duplicates ||
   result.counts.rejected !== expectedCounts.rejected ||
-  result.counts.outOfOrder !== expectedCounts.outOfOrder
+  result.counts.dropped !== expectedCounts.dropped ||
+  result.counts.deliveryAttempts !== expectedCounts.deliveryAttempts ||
+  result.counts.retries !== expectedCounts.retries ||
+  result.counts.outOfOrder !== expectedCounts.outOfOrder ||
+  result.processing.largestBatch > result.processing.maxBatchSize ||
+  result.eventLagSeconds.min !== 60 ||
+  result.eventLagSeconds.max !== 360 ||
+  result.eventLagSeconds.average !== 210
 ) {
   throw new Error("Synthetic replay invariants failed.");
 }

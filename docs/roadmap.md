@@ -18,8 +18,8 @@ This roadmap treats the brief’s 24–28 weeks as a target, not a commitment. W
 
 - **Stage 0:** Engineering scope is established; market validation, target Microsoft license tiers, endpoint shortlist, AI provider and processing region, service coverage, and pilot participants remain open.
 - **Stage 1:** Development tenant tables use forced RLS and a restricted application role. Bearer authentication is deliberately deferred, so the stage is incomplete and tenant routes remain fail-closed.
-- **Stage 2:** A versioned, source-neutral v1 event envelope and an offline replay harness are implemented for synthetic identity, endpoint, email, and cloud fixtures. Duplicates are skipped, out-of-order input is marked, tenant-ID spoofing and oversized payloads are rejected. No ingestion endpoint or live integration is enabled.
-- **Next:** Extend the lab to measure bounded processing, provenance, event lag/loss, and retries. Keep live telemetry blocked until authentication and connector identity are configured and Stage 1's gate is met.
+- **Stage 2:** A versioned, source-neutral v1 event envelope and an offline replay lab cover synthetic identity, endpoint, email, and cloud events. The lab batches events, tracks source provenance, and simulates deduplication, ordering, schema rejection, lag, delivery loss, and retries. These outputs are simulations, not production telemetry or durable-queue measurements; no ingestion endpoint or live integration is enabled.
+- **Next:** Define persistence, idempotency, backpressure, and replay requirements for a production ingestion boundary. Keep live telemetry blocked until authentication and connector identity are configured and Stage 1's gate is met.
 
 ## Outcomes and release boundary
 
