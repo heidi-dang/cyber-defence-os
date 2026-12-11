@@ -41,7 +41,7 @@ The API health endpoint is available at `/api/healthz`. Organization access and 
 
 ## Database setup
 
-Set `DATABASE_URL` in a local `.env` file or in the deployment secret manager. The included `.env.example` is intentionally blank.
+Set `DATABASE_URL` in your shell or in the deployment secret manager. The API and database commands do not auto-load `.env` files; `.env.example` only documents the variable name and is intentionally blank.
 
 ```sh
 pnpm run db:push
