@@ -1,7 +1,7 @@
 # Cyber Defence OS — Development Roadmap
 
 **Version:** 0.1  
-**Status:** Draft for planning  
+**Status:** Active — initial platform and event-contract work in progress  
 **Planning horizon:** 24–28 weeks  
 **Initial market:** Australian SMBs and MSPs  
 **Source:** Product strategy and MVP development brief provided in this conversation
@@ -11,6 +11,15 @@
 Deliver a pilot-ready, AI-assisted managed detection and response (MDR) service for Australian SMBs. The first release connects supported Microsoft 365/Entra and established endpoint-security sources, turns evidence into actionable incidents, supports analyst investigation, and enables carefully authorised and independently verified responses.
 
 This roadmap treats the brief’s 24–28 weeks as a target, not a commitment. Weeks are planning ranges; stage exits and security gates determine whether work can proceed.
+
+
+
+## Current implementation status
+
+- **Stage 0:** Engineering scope is established; market validation, target Microsoft license tiers, endpoint shortlist, AI provider and processing region, service coverage, and pilot participants remain open.
+- **Stage 1:** Development tenant tables use forced RLS and a restricted application role. Bearer authentication is deliberately deferred, so the stage is incomplete and tenant routes remain fail-closed.
+- **Stage 2:** A versioned, source-neutral v1 event envelope is defined for adapter input and normalized events. It excludes client-supplied tenant/connector IDs and raw vendor payloads; no ingestion endpoint or live integration is enabled.
+- **Next:** Build an isolated synthetic-event replay harness. Do not accept live telemetry until authentication and connector identity are configured and the Stage 1 gate is met.
 
 ## Outcomes and release boundary
 
